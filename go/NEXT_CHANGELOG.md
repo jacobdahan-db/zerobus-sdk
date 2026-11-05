@@ -8,6 +8,10 @@
   `DefaultArrowStreamConfigurationOptions()` sets `IPCCompression` to `IPCCompressionZstd`, and the
   zero value `IPCCompressionDefault` and nil options also mean ZSTD instead of no compression. To
   keep sending uncompressed payloads, set `IPCCompression` to `IPCCompressionNone`.
+- `GetToken` returns the table-scoped OAuth token the SDK uses for its streams,
+  with its expiry, to authenticate Zerobus' other [API
+  protocols](https://docs.databricks.com/aws/en/ingestion/zerobus-api-protocols)
+  (REST, OpenTelemetry, MQTT, Kafka). Every call mints a new token.
 
 ### Deprecations
 
@@ -24,3 +28,7 @@
 ### Internal Changes
 
 ### API Changes
+
+- Add `GetToken(workspaceURL, tableName, clientID, clientSecret, workspaceID)` and
+  the `OAuthToken` type (`AccessToken`, `ExpiresAt`), whose `String` and `GoString`
+  redact the access token.
