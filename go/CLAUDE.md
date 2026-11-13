@@ -63,6 +63,7 @@ This is the most memory-management-sensitive wrapper. Key considerations:
 - **Opaque pointers**: Go holds `unsafe.Pointer` to Rust-allocated `CZerobusSdk` / `CZerobusStream`. Rust owns the memory.
 - **Explicit free required**: `zerobus_sdk_free()`, `zerobus_stream_free()`, `zerobus_arrow_stream_free()`.
 - **Finalizers**: Both `ZerobusSdk` and `ZerobusStream` register `runtime.SetFinalizer` for GC-triggered cleanup, but explicit `Free()`/`Close()` is preferred for deterministic resource release.
+- **`runtime.KeepAlive`**: a method that reads `s.ptr` and passes it to a long FFI call must call `runtime.KeepAlive(s)` after the call. Otherwise `s` is unreachable during the call, and its finalizer can free the native object while Rust still uses it.
 - **Error strings**: C-allocated error messages (`CResult.error_message`) must be freed via `zerobus_free_error_message()` after converting to Go string with `C.GoString()`.
 
 ### Memory pinning (critical)
@@ -77,6 +78,9 @@ Go's GC can relocate heap objects. When passing Go memory to C:
 
 When using custom `HeadersProvider` (instead of default OAuth):
 - A `cgo.Handle` wraps the Go interface value and prevents GC collection.
+- The handle stays a `C.uintptr_t` on the Go side. Only the C stubs in the cgo preambles
+  convert it to and from the FFI's `void* user_data`: a handle held in a pointer-typed Go
+  variable can make the runtime throw `invalid pointer found on stack`.
 - The handle is passed to the FFI as `user_data`, and its **ownership is handed to
   the FFI** along with a `free_user_data` destroy callback (`goFreeHeadersProvider`).
   The FFI invokes it exactly once on every path — on success after any in-flight
@@ -87,6 +91,12 @@ When using custom `HeadersProvider` (instead of default OAuth):
 - This replaces the older per-stream handle registry: freeing the handle on `close()`
   could race a recovery `get_headers` still running on a worker thread (use-after-free).
 - Leaking a handle leaks the Go `HeadersProvider` object and any resources it holds.
+- `CreateStreamWithFederatedToken` / `CreateArrowStreamWithFederatedToken` follow the same
+  contract: each create wraps the `*FederatedToken` in a new `cgo.Handle`, and the FFI releases
+  it via `goFreeIdpTokenSupplier`. `goGetIdpToken` runs the supplier through
+  `callIdpTokenSupplier`, which recovers panics so none unwinds into Rust.
+- Strings the FFI frees (`CIdpToken.token` and `error_message`) are allocated with
+  `ffiCString` (`zerobus_alloc_cstring`), not `C.CString`: on Windows the two heaps can differ.
 
 ### Arrow batch cleanup
 
