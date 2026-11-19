@@ -6,6 +6,11 @@
 
 ### New Features and Improvements
 
+- Added `UnaryClientBuilder::personal_access_token(token)` (Private Preview,
+  `pat-auth` feature), the unary counterpart of
+  `StreamBuilder::personal_access_token`. It is a shortcut for passing a
+  `PatHeadersProvider` to `.headers_provider()`.
+
 ### Bug Fixes
 
 ### Documentation
